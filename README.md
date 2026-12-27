@@ -36,7 +36,7 @@ From inside, the real world around the globe is there, giant: the shelf it stand
 
 Globes grow to fit what's in them, from 16 to 256 blocks across, and bigger globes look bigger. Fill one with a Create schematic by right-clicking it with the schematic, or with any `.nbt` structure via `/globe import <file>`.
 
-In survival nothing comes from nowhere: a new globe starts empty, an import uses the blocks from your inventory, and a globe won't shrink if that would cut blocks off.
+In survival nothing comes from nowhere: a new globe starts empty, an import uses the blocks from your inventory (containers arrive empty, and mobs and item frames stay behind), and a globe won't shrink if that would cut blocks off.
 
 ## Commands and settings
 

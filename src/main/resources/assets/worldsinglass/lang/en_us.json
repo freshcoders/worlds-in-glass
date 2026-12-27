@@ -13,6 +13,7 @@
   "worldsinglass.import.no_player": "Only a player can import into a globe.",
   "worldsinglass.size.done": "The globe is now %s.",
   "worldsinglass.size.would_lose": "Shrinking to %s would cut off %s blocks. Clear them out first (in creative, add 'force' to cut them anyway).",
+  "worldsinglass.import.palettes": "%s has several block palettes, which only creative mode can import.",
   "worldsinglass.import.not_empty": "This globe isn't empty. Clear it out first; importing never throws your blocks away.",
   "worldsinglass.import.missing": "Not enough materials to build %s. Still needed: %s.",
   "itemGroup.worldsinglass": "Worlds in Glass",

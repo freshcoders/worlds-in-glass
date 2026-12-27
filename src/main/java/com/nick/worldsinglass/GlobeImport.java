@@ -8,6 +8,14 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
+import java.util.function.Predicate;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.FlowerPotBlock;
+import net.minecraft.world.level.block.CandleCakeBlock;
+import net.minecraft.world.level.block.BaseFireBlock;
+import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,9 +32,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.properties.SlabType;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.item.Items;
@@ -246,7 +252,8 @@ public final class GlobeImport
     /**
      * Fills a globe with the schematic in {@code file}, centred, growing the globe if it needs to.
      * In creative it replaces whatever is there. In survival the globe must be empty (nothing is thrown away),
-     * and {@code player} pays for every block from their inventory (nothing comes from nowhere).
+     * and {@code player} pays for every block from their inventory (nothing comes from nowhere): containers arrive
+     * empty, mobs and other entities stay behind, and see {@link #survivalState} for the rest.
      * Returns a message for the player.
      */
     public static Component importInto(MinecraftServer server, int id, Path file, @Nullable ServerPlayer player)
@@ -277,13 +284,18 @@ public final class GlobeImport
         if (size == null)
             return Component.translatable("worldsinglass.import.too_big", fileName, dimsText, GlobeSpace.MAX_SIZE + "×" + GlobeSpace.MAX_SIZE + "×" + GlobeSpace.MAX_SIZE);
 
-        if (creative(player))
+        boolean survival = !creative(player);
+        if (!survival)
             GlobeSpace.clearSpace(level, GlobeSpace.interiorMin(server, id), kind, data.sizeOf(id), true);
         else
         {
             if (!GlobeSpace.isEmpty(server, id))
                 return Component.translatable("worldsinglass.import.not_empty");
-            Map<Item, Integer> cost = cost(template, level);
+            CompoundTag saved = template.save(new CompoundTag());
+            // With several palettes the game picks one at random, so what's paid for needn't be what gets built.
+            if (saved.contains("palettes"))
+                return Component.translatable("worldsinglass.import.palettes", fileName);
+            Map<Item, Integer> cost = cost(saved, level);
             Component missing = missing(player, cost);
             if (missing != null)
                 return Component.translatable("worldsinglass.import.missing", fileName, missing);
@@ -296,7 +308,7 @@ public final class GlobeImport
         // Centre it; a terrarium stands it on the floor, round globes and bottles float it in the middle.
         int y = kind.space.hasFloor() ? 0 : (size - dims.getY()) / 2;
         BlockPos origin = min.offset((size - dims.getX()) / 2, y, (size - dims.getZ()) / 2);
-        StructurePlaceSettings settings = new StructurePlaceSettings().addProcessor(new InsideOnly(min, kind, size));
+        StructurePlaceSettings settings = placeSettings(min, kind, size, survival);
         template.placeInWorld(level, origin, origin, settings, level.random, Block.UPDATE_CLIENTS);
 
         GlobeSpace.refreshSnapshot(server, id);
@@ -307,43 +319,71 @@ public final class GlobeImport
 
     // ---- What a schematic costs in survival ----
 
-    /** The items needed to build a schematic: one per block, the way you'd place them by hand. */
-    private static Map<Item, Integer> cost(StructureTemplate template, ServerLevel level)
+    /** How a schematic is put down: only inside the glass, and in survival only what was paid for. */
+    static StructurePlaceSettings placeSettings(BlockPos min, GlobeKind kind, int size, boolean survival)
     {
-        CompoundTag saved = template.save(new CompoundTag());
-        ListTag paletteTag = saved.contains("palette") ? saved.getList("palette", Tag.TAG_COMPOUND)
-                : saved.getList("palettes", Tag.TAG_LIST).getList(0);
+        return new StructurePlaceSettings().setIgnoreEntities(survival).addProcessor(new InsideOnly(min, kind, size, survival));
+    }
+
+    /** The items needed to build a saved structure: what you'd use placing it by hand. */
+    private static Map<Item, Integer> cost(CompoundTag saved, ServerLevel level)
+    {
+        ListTag paletteTag = saved.getList("palette", Tag.TAG_COMPOUND);
         List<BlockState> palette = new ArrayList<>();
         for (int i = 0; i < paletteTag.size(); i++)
             palette.add(NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), paletteTag.getCompound(i)));
-        Map<Item, Integer> cost = new LinkedHashMap<>();
+        List<BlockState> states = new ArrayList<>();
         ListTag blocks = saved.getList("blocks", Tag.TAG_COMPOUND);
         for (int i = 0; i < blocks.size(); i++)
         {
             int index = blocks.getCompound(i).getInt("state");
             if (index >= 0 && index < palette.size())
-                addCost(palette.get(index), level, cost);
+                states.add(palette.get(index));
         }
+        return cost(states, level);
+    }
+
+    static Map<Item, Integer> cost(List<BlockState> states, ServerLevel level)
+    {
+        Map<Item, Integer> cost = new LinkedHashMap<>();
+        // Doors, beds and tall flowers are one item for two halves. Count the halves apart and charge for the
+        // larger number, so a lone half (which could drop the whole item) isn't free.
+        Map<Item, int[]> halves = new LinkedHashMap<>();
+        for (BlockState original : states)
+        {
+            BlockState state = survivalState(original);
+            if (state == null || state.isAir())
+                continue;
+            Block block = state.getBlock();
+            if (block == Blocks.WATER)
+                continue; // water is free, as in vanilla: two sources make endless more
+            if (block == Blocks.LAVA)
+            {
+                if (state.getFluidState().isSource())
+                    cost.merge(Items.LAVA_BUCKET, 1, Integer::sum);
+                continue;
+            }
+            Item item = itemFor(state, level);
+            if (item == Items.AIR)
+                continue;
+            // The clone item of a potted plant is only the plant.
+            if (block instanceof FlowerPotBlock pot && pot.getPotted() != Blocks.AIR)
+                cost.merge(Items.FLOWER_POT, 1, Integer::sum);
+            if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF))
+                halves.computeIfAbsent(item, i -> new int[2])[state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF).ordinal()]++;
+            else if (state.hasProperty(BlockStateProperties.BED_PART))
+                halves.computeIfAbsent(item, i -> new int[2])[state.getValue(BlockStateProperties.BED_PART).ordinal()]++;
+            else
+                cost.merge(item, count(state), Integer::sum);
+        }
+        halves.forEach((item, n) -> cost.merge(item, Math.max(n[0], n[1]), Integer::sum));
         return cost;
     }
 
-    private static void addCost(BlockState state, ServerLevel level, Map<Item, Integer> cost)
+    /** The item you'd pick for this block (a wall torch is a torch), or air if there's none. */
+    private static Item itemFor(BlockState state, ServerLevel level)
     {
         Block block = state.getBlock();
-        if (state.isAir() || block == Blocks.STRUCTURE_VOID || block == Blocks.WATER)
-            return; // water is free, as in vanilla: two sources make endless more
-        if (block == Blocks.LAVA)
-        {
-            if (state.getFluidState().isSource())
-                cost.merge(Items.LAVA_BUCKET, 1, Integer::sum);
-            return;
-        }
-        // Two-block things (doors, tall flowers, beds) cost one item, counted on one of their halves.
-        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER)
-            return;
-        if (state.hasProperty(BlockStateProperties.BED_PART) && state.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD)
-            return;
-        // The item you'd pick for this block (a wall torch is a torch).
         Item item;
         try
         {
@@ -353,12 +393,53 @@ public final class GlobeImport
         {
             item = block.asItem();
         }
-        if (item == Items.AIR)
-            item = block.asItem();
-        if (item == Items.AIR)
-            return; // nothing to pay with (fire, portals, ...)
-        int count = state.hasProperty(BlockStateProperties.SLAB_TYPE) && state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE ? 2 : 1;
-        cost.merge(item, count, Integer::sum);
+        return item == Items.AIR ? block.asItem() : item;
+    }
+
+    /** How many items one block of this state is made of. */
+    private static int count(BlockState state)
+    {
+        if (state.hasProperty(BlockStateProperties.SLAB_TYPE))
+            return state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE ? 2 : 1;
+        for (IntegerProperty property : List.of(BlockStateProperties.CANDLES, BlockStateProperties.PICKLES,
+                BlockStateProperties.EGGS, BlockStateProperties.FLOWER_AMOUNT, BlockStateProperties.LAYERS))
+            if (state.hasProperty(property))
+                return state.getValue(property);
+        // Glow lichen and sculk veins give one back for every side they cover.
+        if (state.getBlock() instanceof MultifaceBlock)
+            return Math.max(1, MultifaceBlock.availableFaces(state).size());
+        return 1;
+    }
+
+    /**
+     * What a schematic's block becomes in survival, or null to leave it out. Anything a block's state holds that
+     * could be harvested (ripe crops, honey, compost, cauldron contents, anchor charges, eyes of ender) starts
+     * empty, and blocks with no item to pay with (portals, fire) aren't built at all.
+     */
+    @Nullable
+    static BlockState survivalState(BlockState state)
+    {
+        Block block = state.getBlock();
+        if (state.isAir() || block == Blocks.STRUCTURE_VOID || block == Blocks.WATER || block == Blocks.LAVA)
+            return state;
+        if (block instanceof AbstractCauldronBlock)
+            return Blocks.CAULDRON.defaultBlockState();
+        if (block instanceof CandleCakeBlock)
+            return Blocks.CAKE.defaultBlockState();
+        if (block.asItem() == Items.AIR && (block == Blocks.NETHER_PORTAL || block == Blocks.END_PORTAL
+                || block == Blocks.END_GATEWAY || block instanceof BaseFireBlock))
+            return null;
+        for (Property<?> property : state.getProperties())
+            if (property.getName().equals("age") || property == BlockStateProperties.LEVEL_COMPOSTER
+                    || property == BlockStateProperties.LEVEL_HONEY || property == BlockStateProperties.RESPAWN_ANCHOR_CHARGES
+                    || property == BlockStateProperties.EYE || property == BlockStateProperties.BERRIES)
+                state = reset(state, property);
+        return state;
+    }
+
+    private static <T extends Comparable<T>> BlockState reset(BlockState state, Property<T> property)
+    {
+        return state.setValue(property, state.getBlock().defaultBlockState().getValue(property));
     }
 
     /** What the player is short of, as a short list, or null if they have it all. */
@@ -369,7 +450,9 @@ public final class GlobeImport
         int more = 0;
         for (Map.Entry<Item, Integer> entry : cost.entrySet())
         {
-            int short_ = entry.getValue() - player.getInventory().countItem(entry.getKey());
+            // A count of 0 only counts.
+            int short_ = entry.getValue() - player.getInventory().clearOrCountMatchingItems(
+                    plain(entry.getKey()), 0, player.inventoryMenu.getCraftSlots());
             if (short_ <= 0)
                 continue;
             if (parts.size() < 6)
@@ -383,10 +466,17 @@ public final class GlobeImport
         return Component.literal(text);
     }
 
+    /** Only untouched items pay: never a filled shulker box, or anything else carrying something of its own. */
+    static Predicate<ItemStack> plain(Item item)
+    {
+        ItemStack fresh = new ItemStack(item);
+        return stack -> ItemStack.isSameItemSameComponents(stack, fresh);
+    }
+
     private static void pay(ServerPlayer player, Map<Item, Integer> cost)
     {
         cost.forEach((item, count) ->
-                player.getInventory().clearOrCountMatchingItems(stack -> stack.is(item), count, player.inventoryMenu.getCraftSlots()));
+                player.getInventory().clearOrCountMatchingItems(plain(item), count, player.inventoryMenu.getCraftSlots()));
         // Lava buckets are emptied into the globe; you keep the buckets.
         Integer buckets = cost.get(Items.LAVA_BUCKET);
         if (buckets != null)
@@ -400,8 +490,11 @@ public final class GlobeImport
         private final GlobeKind kind;
         private final int size;
 
-        InsideOnly(BlockPos min, GlobeKind kind, int size)
+        private final boolean survival;
+
+        InsideOnly(BlockPos min, GlobeKind kind, int size, boolean survival)
         {
+            this.survival = survival;
             this.min = min;
             this.kind = kind;
             this.size = size;
@@ -414,7 +507,13 @@ public final class GlobeImport
                                                                  StructureTemplate.StructureBlockInfo placed, StructurePlaceSettings settings)
         {
             BlockPos p = placed.pos().subtract(min);
-            return kind.inside(p.getX(), p.getY(), p.getZ(), size) ? placed : null;
+            if (!kind.inside(p.getX(), p.getY(), p.getZ(), size))
+                return null;
+            if (!survival)
+                return placed;
+            // No block data: that's where chest contents, loot tables, spawner mobs and sign commands live.
+            BlockState state = survivalState(placed.state());
+            return state == null ? null : new StructureTemplate.StructureBlockInfo(placed.pos(), state, null);
         }
 
         @Override
