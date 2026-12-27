@@ -20,7 +20,7 @@ Look out through the glass and the room the globe stands in is there, a hundred 
 ## Things to do with them
 
 - **Shake** a snow globe to turn the year: winter, spring, summer, autumn. Shaken into winter, real snow settles inside.
-- **Fish** go in from their bucket, and a water bucket catches one back. Animals on a lead come in with you.
+- **Animals**: fish go in from their bucket, and a water bucket catches one back. Animals on a lead come in with you.
 - **Globes inside globes**: put one in another and go in deeper still.
 - **Twin globes**: two globes, one world inside. Keep one at home and give one to a friend.
 - **Display them** on a collector's shelf or a spinning turntable, and name them with a name tag for a brass plate on the base.
@@ -30,7 +30,7 @@ Look out through the glass and the room the globe stands in is there, a hundred 
 
 Every globe starts as a breath of glass. Make a glassblower's pipe, blow a glass bulb, then put a world under it: a bulb, over what goes inside, over a base. Your first globe comes with the *Globe Keeper's Handbook*, with every recipe.
 
-| 1. Glassblower's pipe | 2. Glass bulb | 3. A globe (all eight take turns) |
+| 1. Glassblower's pipe | 2. Glass bulb | 3. Glass worlds |
 |---|---|---|
 | ![A copper ingot over two iron ingots makes a glassblower's pipe](https://freshcoders.nl/worldsinglass/img/recipes/glassblower_pipe.gif) | ![The pipe and three glass make a glass bulb; the pipe comes back](https://freshcoders.nl/worldsinglass/img/recipes/glass_bulb.gif) | ![A glass bulb over what goes inside, over a base, for each of the eight globes](https://freshcoders.nl/worldsinglass/img/recipes/globes.gif) |
 
