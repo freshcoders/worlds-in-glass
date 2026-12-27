@@ -47,6 +47,7 @@ public class GlobeItem extends BlockItem
                 tooltip.add(Component.translatable("worldsinglass.tooltip.size", size, size, size).withStyle(ChatFormatting.DARK_AQUA));
             }
         }
+        tooltip.add(Component.translatable("worldsinglass.tooltip.enter").withStyle(ChatFormatting.YELLOW));
         if (shiftDown.getAsBoolean())
         {
             for (String line : new String[] {"shake", "enter", "turn", "knock", "more"})

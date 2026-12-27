@@ -14,6 +14,13 @@ Eight kinds: **snow globe, terrarium, storm globe, ship in a bottle, desert glob
 | ![Nether jar: a lava pool, basalt pillars topped with glowstone and a ruined arch, under a blackstone lid](docs/screenshots/nether-jar.jpg) | ![Desert globe: dunes, a stepped pyramid and an oasis with a palm](docs/screenshots/desert-globe.jpg) |
 | ![A star globe and a nether jar side by side on a collector's shelf](docs/screenshots/star-globe-and-nether-jar.jpg) | ![A Create helicopter schematic imported into a snow globe](docs/screenshots/create-helicopter.jpg) |
 
+## Quick start: step inside
+
+1. Craft a globe and **place it**.
+2. With **empty hands**, **sneak + right-click** it (Shift + right-click by default). You're inside.
+3. Build whatever you like.
+4. To get out, **right-click the glass wall** with an empty hand.
+
 ## How to use
 
 - **Shake:** right-click the glass. A snow globe also moves on a season: winter, spring, summer, autumn. Shaken into winter, real snow settles inside.

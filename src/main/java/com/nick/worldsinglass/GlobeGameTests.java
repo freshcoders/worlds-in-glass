@@ -1,6 +1,8 @@
 package com.nick.worldsinglass;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EntityType;
@@ -108,6 +110,22 @@ public final class GlobeGameTests
         full.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND))));
         helper.assertFalse(GlobeImport.plain(Items.SHULKER_BOX).test(full), "a filled shulker box would be used up");
         helper.assertTrue(GlobeImport.plain(Items.SHULKER_BOX).test(new ItemStack(Items.SHULKER_BOX)), "an empty one should pay");
+        helper.succeed();
+    }
+
+    /** A player holding what's asked for can pay, and pays exactly that. */
+    @GameTest(template = "empty")
+    public static void survivalImportTakesPayment(GameTestHelper helper)
+    {
+        ServerPlayer player = net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(helper.getLevel());
+        player.getInventory().clearContent();
+        Map<Item, Integer> cost = Map.of(Items.CHEST, 1);
+        helper.assertTrue(GlobeImport.missing(player, cost) != null, "an empty inventory could pay");
+        player.getInventory().add(new ItemStack(Items.CHEST, 2));
+        Component missing = GlobeImport.missing(player, cost);
+        helper.assertTrue(missing == null, "holding chests, still missing: " + (missing == null ? "" : missing.getString()));
+        GlobeImport.pay(player, cost);
+        helper.assertTrue(player.getInventory().countItem(Items.CHEST) == 1, "paid " + (2 - player.getInventory().countItem(Items.CHEST)));
         helper.succeed();
     }
 }

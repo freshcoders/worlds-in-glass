@@ -2,6 +2,13 @@
 
 **Build tiny worlds you can step inside.** Place a snow globe, sneak and right-click it, and you're standing inside, in a build space of its own. Step back out and everything you made is there in miniature under the glass: the blocks, the water, and the mobs living in it, moving live.
 
+## Quick start: step inside
+
+1. Craft a globe and **place it**.
+2. With **empty hands**, **sneak + right-click** it (Shift + right-click by default). You're inside.
+3. Build whatever you like.
+4. To get out, **right-click the glass wall** with an empty hand.
+
 ## Eight kinds of globe
 
 Snow globe, terrarium, storm globe, ship in a bottle, desert globe, aquarium, star globe and nether jar. Each has its own weather, inside and out: snow that turns with the seasons, lightning and thunder in the storm globe, blown sand at sunset in the desert, the northern lights over the star globe, embers rising in the nether jar.

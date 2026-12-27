@@ -444,7 +444,7 @@ public final class GlobeImport
 
     /** What the player is short of, as a short list, or null if they have it all. */
     @Nullable
-    private static Component missing(ServerPlayer player, Map<Item, Integer> cost)
+    static Component missing(ServerPlayer player, Map<Item, Integer> cost)
     {
         List<String> parts = new ArrayList<>();
         int more = 0;
@@ -473,7 +473,7 @@ public final class GlobeImport
         return stack -> ItemStack.isSameItemSameComponents(stack, fresh);
     }
 
-    private static void pay(ServerPlayer player, Map<Item, Integer> cost)
+    static void pay(ServerPlayer player, Map<Item, Integer> cost)
     {
         cost.forEach((item, count) ->
                 player.getInventory().clearOrCountMatchingItems(plain(item), count, player.inventoryMenu.getCraftSlots()));
