@@ -309,7 +309,7 @@ public final class GlobeImport
         int y = kind.space.hasFloor() ? 0 : (size - dims.getY()) / 2;
         BlockPos origin = min.offset((size - dims.getX()) / 2, y, (size - dims.getZ()) / 2);
         StructurePlaceSettings settings = placeSettings(min, kind, size, survival);
-        template.placeInWorld(level, origin, origin, settings, level.random, Block.UPDATE_CLIENTS);
+        template.placeInWorld(level, origin, origin, settings, level.random, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
 
         GlobeSpace.refreshSnapshot(server, id);
         if (player != null)

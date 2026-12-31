@@ -128,4 +128,52 @@ public final class GlobeGameTests
         helper.assertTrue(player.getInventory().countItem(Items.CHEST) == 1, "paid " + (2 - player.getInventory().countItem(Items.CHEST)));
         helper.succeed();
     }
+
+    /** Big globes (> 64) keep exact 1:1 block scale and block entities via sparse snapshots instead of bloating blocks. */
+    @GameTest(template = "empty")
+    public static void bigGlobeKeepsFullScaleAndBlockEntities(GameTestHelper helper)
+    {
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 1, 0));
+        // Place a thin block (fence) and a block entity (chest) inside a 96x96x96 terrarium region.
+        helper.setBlock(new BlockPos(1, 1, 1), Blocks.OAK_FENCE);
+        helper.setBlock(new BlockPos(3, 1, 1), Blocks.CHEST);
+        ((ChestBlockEntity) helper.getBlockEntity(new BlockPos(3, 1, 1))).setItem(0, new ItemStack(Items.GOLD_INGOT, 5));
+
+        GlobeSnapshot snap = GlobeSnapshot.capture(helper.getLevel(), origin, GlobeKind.TERRARIUM, 96);
+        helper.assertTrue(snap.size() == 96, "expected size 96, got " + snap.size());
+        helper.assertTrue(snap.scale() == 1, "expected 1:1 scale on 96-globe, got " + snap.scale());
+        helper.assertTrue(snap.get(1, 0, 1).is(Blocks.OAK_FENCE), "fence missing at exact 1:1 position");
+        helper.assertTrue(snap.get(2, 0, 1).isAir(), "neighbor of fence should stay air, not bloat");
+        helper.assertTrue(snap.blockEntity(3, 0, 1) != null, "chest block entity was dropped on 96-globe");
+
+        // Round-trip through NBT serialization (client sync & world save).
+        GlobeSnapshot roundTrip = GlobeSnapshot.fromTag(snap.toTag());
+        helper.assertTrue(roundTrip != null && roundTrip.equals(snap), "sparse snapshot failed NBT round-trip");
+        helper.assertTrue(roundTrip.get(1, 0, 1).is(Blocks.OAK_FENCE), "round-trip lost fence");
+        helper.assertTrue(roundTrip.blockEntity(3, 0, 1) != null, "round-trip lost block entity");
+        helper.succeed();
+    }
+
+    /** Clearing a globe with plants/carpets/flowers must not pop them off as item drops. */
+    @GameTest(template = "empty")
+    public static void clearSpaceDropsNoItems(GameTestHelper helper)
+    {
+        BlockPos origin = helper.absolutePos(new BlockPos(0, 1, 0));
+        helper.setBlock(new BlockPos(1, 1, 1), Blocks.MOSS_BLOCK);
+        helper.setBlock(new BlockPos(1, 2, 1), Blocks.AZALEA);
+        helper.setBlock(new BlockPos(2, 1, 1), Blocks.MOSS_BLOCK);
+        helper.setBlock(new BlockPos(2, 2, 1), Blocks.MOSS_CARPET);
+        helper.setBlock(new BlockPos(3, 1, 1), Blocks.GRASS_BLOCK);
+        helper.setBlock(new BlockPos(3, 2, 1), Blocks.ALLIUM);
+
+        GlobeSpace.clearSpace(helper.getLevel(), origin, GlobeKind.TERRARIUM, 16, true);
+
+        helper.assertBlockPresent(Blocks.AIR, new BlockPos(1, 1, 1));
+        helper.assertBlockPresent(Blocks.AIR, new BlockPos(1, 2, 1));
+        int items = helper.getLevel().getEntitiesOfClass(
+                net.minecraft.world.entity.item.ItemEntity.class,
+                GlobeSpace.spaceBox(origin, 16)).size();
+        helper.assertTrue(items == 0, "clearing globe left " + items + " dropped items behind");
+        helper.succeed();
+    }
 }

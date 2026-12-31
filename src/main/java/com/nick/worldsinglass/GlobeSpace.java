@@ -239,7 +239,7 @@ public final class GlobeSpace
             if (!kind.inside(x, y, z, newSize))
                 return;
             BlockPos pos = min.offset(x, y, z);
-            level.setBlock(pos, state, Block.UPDATE_CLIENTS);
+            level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             CompoundTag tag = blockData.get(cell);
             BlockEntity be = tag == null ? null : level.getBlockEntity(pos);
             if (be != null)
@@ -308,21 +308,24 @@ public final class GlobeSpace
     /** Empties a globe's build space: its blocks, and (unless asked to keep them) the mobs in it. */
     static void clearSpace(ServerLevel level, BlockPos min, GlobeKind kind, int size, boolean removeEntities)
     {
-        if (removeEntities)
-            for (Entity entity : level.getEntitiesOfClass(Entity.class, spaceBox(min, size), e -> !(e instanceof Player)))
-                entity.discard();
         List<BlockPos> filled = new ArrayList<>();
         forEachBlock(level, min, size, (x, y, z, state, pos) -> {
             if (kind.inside(x, y, z, size))
                 filled.add(pos.immutable());
         });
-        for (BlockPos pos : filled)
+        // Clear top-down without shape updates so plants, carpets, lanterns, rails, etc. never pop off as item drops.
+        int clearFlags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
+        for (int i = filled.size() - 1; i >= 0; i--)
         {
+            BlockPos pos = filled.get(i);
             // Empty containers first, so clearing doesn't spill their items into the globe.
             if (level.getBlockEntity(pos) != null)
                 level.removeBlockEntity(pos);
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_SUPPRESS_DROPS);
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), clearFlags);
         }
+        if (removeEntities)
+            for (Entity entity : level.getEntitiesOfClass(Entity.class, spaceBox(min, size), e -> !(e instanceof Player)))
+                entity.discard();
     }
 
     // ---- Going in and out ----
@@ -609,14 +612,25 @@ public final class GlobeSpace
     private static BlockPos findSpawn(ServerLevel level, BlockPos min, int size)
     {
         GlobeKind kind = GlobeSavedData.get(level.getServer()).kindOf(idAt(level.getServer(), min));
-        // Look near the middle first; a big empty globe would otherwise mean checking every column.
+        // First pass: prefer an open, dry ground clearing (never on a roof, slab, stairs, leaves, or boxed inside a cabin).
         for (int ring = 0; ring < Math.min(size / 2, 24); ring++)
             for (int dx = -ring; dx <= ring; dx++)
                 for (int dz = -ring; dz <= ring; dz++)
                 {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != ring)
                         continue;
-                    BlockPos spot = standingSpot(level, min, size, kind, size / 2 + dx, size / 2 + dz);
+                    BlockPos spot = standingSpot(level, min, size, kind, size / 2 + dx, size / 2 + dz, true);
+                    if (spot != null)
+                        return spot;
+                }
+        // Fallback: any safe standing spot near the middle.
+        for (int ring = 0; ring < Math.min(size / 2, 24); ring++)
+            for (int dx = -ring; dx <= ring; dx++)
+                for (int dz = -ring; dz <= ring; dz++)
+                {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != ring)
+                        continue;
+                    BlockPos spot = standingSpot(level, min, size, kind, size / 2 + dx, size / 2 + dz, false);
                     if (spot != null)
                         return spot;
                 }
@@ -632,19 +646,41 @@ public final class GlobeSpace
      * above all free, dry and inside the glass (so never on top of something that reaches up to the glass).
      */
     @Nullable
-    private static BlockPos standingSpot(ServerLevel level, BlockPos min, int size, GlobeKind kind, int x, int z)
+    private static BlockPos standingSpot(ServerLevel level, BlockPos min, int size, GlobeKind kind, int x, int z, boolean openOnly)
     {
         for (int y = 0; y + 2 < size; y++)
         {
             if (!kind.inside(x, y, z, size) || !kind.inside(x, y + 1, z, size) || !kind.inside(x, y + 2, z, size))
                 continue;
             BlockPos feet = min.offset(x, y, z);
-            if (solid(level, feet.below()) && !solid(level, feet) && !solid(level, feet.above()) && !solid(level, feet.above(2))
-                    && level.getFluidState(feet).isEmpty() && level.getFluidState(feet.above()).isEmpty()
-                    && level.getFluidState(feet.below()).isEmpty())
-                return feet;
+            if (!solid(level, feet.below()) || solid(level, feet) || solid(level, feet.above()) || solid(level, feet.above(2))
+                    || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()
+                    || !level.getFluidState(feet.below()).isEmpty())
+                continue;
+            if (openOnly)
+            {
+                var below = level.getBlockState(feet.below()).getBlock();
+                if (below instanceof net.minecraft.world.level.block.StairBlock
+                        || below instanceof net.minecraft.world.level.block.SlabBlock
+                        || below instanceof net.minecraft.world.level.block.LeavesBlock
+                        || below instanceof net.minecraft.world.level.block.FenceBlock
+                        || !openOverhead(level, min, size, kind, x, y, z)
+                        || solid(level, feet.above().north()) || solid(level, feet.above().south())
+                        || solid(level, feet.above().east()) || solid(level, feet.above().west()))
+                    continue;
+            }
+            return feet;
         }
         return null;
+    }
+
+    /** True if nothing solid (roof, cabin ceiling, tree canopy) sits directly overhead inside the glass. */
+    private static boolean openOverhead(ServerLevel level, BlockPos min, int size, GlobeKind kind, int x, int y, int z)
+    {
+        for (int dy = 1; y + dy < size && kind.inside(x, y + dy, z, size); dy++)
+            if (solid(level, min.offset(x, y + dy, z)))
+                return false;
+        return true;
     }
 
     private static boolean solid(ServerLevel level, BlockPos pos)

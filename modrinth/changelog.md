@@ -1,3 +1,3 @@
-- **Survival imports fixed:** importing a schematic no longer gives free chest contents, mobs, ripe crops or other extras. Containers arrive empty, and block data such as sign text and banner patterns is not copied. Creative imports are unchanged.
-- Paying for an import never uses up a filled shulker box.
-- **Quick start:** how to step inside is now on the first page of the handbook and in every globe's tooltip.
+- **Big globes & schematics at full 1:1 resolution:** globes larger than 64×64×64 (96, 128, 192, 256) now keep exact 1:1 block proportions and block entity data (Create copycats, cogwheels, fluid tanks, etc.) in their miniature instead of bloating thin blocks to 2×–4× size. Ultra-dense builds above 48,000 exposed blocks fall back to air-aware downsampling.
+- **Clean imports and resizes:** replacing or resizing a globe no longer pops plants, carpets, lanterns, or other support-dependent blocks off as dropped items inside the globe.
+- **Better spawn point inside globes:** stepping into a globe now prefers an open, dry ground clearing instead of spawning on roofs, leaves, stairs, or enclosed spots.
